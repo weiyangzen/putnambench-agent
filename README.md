@@ -132,3 +132,7 @@ problem IDs, answer track, sampling/attempt policy, model, reasoning setting,
 compute/cost budget, and per-problem pass set. Then contact
 `george.tsoukalas@utexas.edu` privately and include the requested preprint or
 publication. Do not add generated proofs to the public PutnamBench repository.
+
+## License
+
+**MIT + No Claude (`MITNC-1.0`, `LicenseRef-MITNC-1.0`)** — see [`LICENSE`](LICENSE). Excludes Anthropic, PBC, Claude, Claude Code, and associated crawlers/proxies.
