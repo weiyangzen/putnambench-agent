@@ -1,4 +1,6 @@
-# `b3e-math` v3.6 — 6-Pillar Lean 4 Theorem-Proving Harness (`672/672` PutnamBench `lean-nosolution`)
+# Zenkit Labs — `b3e-math` v3.6 (`672/672` PutnamBench `lean-nosolution`)
+
+**Organization**: **Zenkit Labs** · **Leader & CEO**: Weiyang Wang ([`@weiyangzen`](https://github.com/weiyangzen))
 
 Ultra-minimal, zero-contamination Lean 4 theorem-proving harness distilled from **`b3ehive v3.3`**, paired with freestanding Ring-0 **`raisin-lean v0.8.2`** independent dual-kernel post-verification and a static 792-token universal mathematics structural prior (**`x4s Tree v2 + CatCore`**).
 
@@ -14,10 +16,10 @@ Evaluated on **PutnamBench commit [`5fb50bbcdc24954889e571005dee91c199384360`](h
 
 | System / Run | Track | Master Solved (`↑`) | Solve Rate (`% ↑`) | Zero-Gemini Solo Rate (`% ↑`) | Expensive Carbon Tail (`% ↓`) | Mean Cost / Prob (`USD ↓`) | Total Campaign Cost (`USD ↓`) | Ring-0 `raisin-lean` Dual-Kernel (`↑`) | `no_answer` Answer Faithfulness (`↑`) |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **b3e-math v3.6 6-Pillar Mode-A (Batch + Off-Peak)** | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 🥈 38.4% | 🥈 5.1% | 🥈 `$0.2405` | 🥈 `$161.64` | 🥉 275/672 | 🏅 246/246 (0 flags) |
-| **b3e-math v3.6 6-Pillar Mode-A (Standard + Off-Peak)** | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 🥈 38.4% | 🥈 5.1% | `$0.4338` | `$291.50` | 🥉 275/672 | 🏅 246/246 (0 flags) |
-| b3e-math v1.0 Hybrid (Batch) | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 18.0% | 14.4% | 🥉 `$0.2868` | 🥉 `$192.76` | 🏅 291/672 | 🏅 246/246 (0 flags) |
-| b3e-math v1.0 Hybrid (Standard) | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 18.0% | 14.4% | `$0.5417` | `$364.05` | 🏅 291/672 | 🏅 246/246 (0 flags) |
+| **Zenkit Labs (`b3e-math v3.6`, Batch + Off-Peak)** | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 🥈 38.4% | 🥈 5.1% | 🥈 `$0.2405` | 🥈 `$161.64` | 🥉 275/672 | 🏅 246/246 (0 flags) |
+| **Zenkit Labs (`b3e-math v3.6`, Standard + Off-Peak)** | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 🥈 38.4% | 🥈 5.1% | `$0.4338` | `$291.50` | 🥉 275/672 | 🏅 246/246 (0 flags) |
+| Zenkit Labs (`b3e-math v1.0`, Batch) | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 18.0% | 14.4% | 🥉 `$0.2868` | 🥉 `$192.76` | 🏅 291/672 | 🏅 246/246 (0 flags) |
+| Zenkit Labs (`b3e-math v1.0`, Standard) | `lean-nosolution` | 🏅 672 | 🏅 100.0% | 18.0% | 14.4% | `$0.5417` | `$364.05` | 🏅 291/672 | 🏅 246/246 (0 flags) |
 | NEAR AI (`DeepSeek V4 Flash+Pro`, published ref) | `lean-wsolution` | 🏅 672 | 🏅 100.0% | 🏅 100.0% | 🏅 0.0% | 🏅 `$0.1700` | 🏅 `$114.24` | — | — |
 | Midas Prover (`lean-nosolution`, published ref) | `lean-nosolution` | 🏅 672 | 🏅 100.0% | — | — | `$6.1700` | `$4,144.29` | — | Audited (2 edits) |
 
