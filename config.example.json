@@ -1,18 +1,42 @@
 {
-  "model": "gpt-5.6-sol",
-  "reasoning_effort": "high",
-  "answer_track": "with_answer",
-  "attempts": 2,
-  "timeout_seconds": 900,
-  "budget_workers": 3,
-  "proposal_count": 3,
-  "choose_count": "all_valid",
-  "states": ["[ ]", "[_]", "[x]"],
-  "master_only_acceptance": true,
-  "routes": [
-    "awesome_theorems retrieval digest",
-    "b3ehive compete coverage_union",
-    "b3ehive execution worker_then_master",
-    "chunqiu terse prompt rendering"
-  ]
+  "schema_version": "b3e-math.v1",
+  "benchmark": "putnam",
+  "answer_track": "no_answer",
+  "arms": ["bare", "b3e_off", "b3e_x4s"],
+  "single_family_tracks": {
+    "neon": {
+      "runner": "subagent",
+      "model": "Gemini Neon (XHigh)",
+      "reasoning_effort": "xhigh",
+      "alt_cli_runner": "agy"
+    },
+    "carbon": {
+      "runner": "subagent",
+      "model": "Gemini Carbon (High)",
+      "reasoning_effort": "high",
+      "alt_cli_runner": "agy"
+    },
+    "deepseek": {
+      "runner": "opencode",
+      "model": "opencode-go/deepseek-v4.1-flash-fast",
+      "local_zero_cost_model": "168-local/deepseek-flash",
+      "heavy_model": "deepseek/deepseek-v4-pro",
+      "reasoning_effort": "high"
+    }
+  },
+  "lease": {
+    "max_cost_usd_per_problem": 3.0,
+    "max_wall_seconds_per_problem": 900,
+    "tier1_single_attempts": 1,
+    "tier2_relay_turns": 2,
+    "tier3_tree_lanes": 2
+  },
+  "verification": {
+    "master_only_acceptance": true,
+    "strict_axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "raisin_lean_bin": "raisin-lean",
+    "export_kernel_script": "tools/ExportKernelCompat.lean",
+    "retrieval_enabled": false
+  },
+  "states": ["[ ]", "[_]", "[x]"]
 }

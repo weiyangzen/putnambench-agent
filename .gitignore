@@ -1,3 +1,9 @@
-runs/
-__pycache__/
 .venv/
+__pycache__/
+runs/
+.bench_sources/
+*.pyc
+.DS_Store
+*.tar.gz
+.env
+priors/mathlib_v433_index.txt

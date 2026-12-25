@@ -1,76 +1,30 @@
-# PutnamBench Agent Blueprint
+# `b3e-math` Agent Blueprint
 
 ## 目标
 
-在不修改 PutnamBench checkout、不公开题目证明的前提下，运行可重复的
-Lean theorem-proving evaluation。每个候选都必须经过独立 Lean 编译；worker
-只能产生 `[_]`，master 才能产生 `[x]`。
+以 **`b3ehive v3.3`** 极限精简数学核（`PROVE_LAW.md` ~375 tokens）为调度中枢，支持 **PutnamBench（首选） / Lean-Eval / ArXivLean / FATE** 多榜统一评测；通过 **单模型家族独立跑道（Neon / Carbon / DeepSeek）× 三路受控闭环（`bare` / `b3e_off` / `b3e_x4s`）** 客观衡量 Harness 与 `x4s v2 + CatCore` 静态范畴先验的真实增益，并由 Master 独占 **`Lean 4 + raisin-lean`** 双内核终审（仅 Master 写 `[x]`）。
 
-## 组件路由
+## 核心流水线
 
 ```text
-PutnamBench source
-  -> intake / answer-track split
-  -> awesome_theorems retrieval digest
-  -> 春秋 terse prompt rendering
-  -> gpt-5.6-sol + high reasoning
-  -> b3ehive compete (all-valid proposal union)
-  -> isolated Lean workspace
-  -> lake env lean
-  -> retry with compiler feedback
-  -> master fresh recheck
-  -> shadow score
+Frozen Benchmark Slice (SHA-256 pinned, read-only checkout)
+  -> Arm Selector:
+       bare    : statement only (B3_LOOP=null, B3_PRIOR=off)
+       b3e_off : PROVE_LAW.md + single -> relay -> tree (B3_PRIOR=off)
+       b3e_x4s : PROVE_LAW.md + priors/x4s_catcore_prior.md + single -> relay -> tree
+  -> Single-Family Model Runner (neon | carbon | deepseek | codex | subagent | external)
+  -> Worker Provisional Verification -> [_]
+  -> Master-Only `scripts/b3e_verify.sh`:
+       1. Forbidden-token gate (sorry/admit/axiom/unsafe/partial/implemented_by/native_decide)
+       2. Imports + Theorem Header + `_solution` Abbrev Type immutability gate
+       3. Isolated `lake env lean -o` (reusing benchmark `.lake` read-only) + `#print axioms`
+       4. `tools/ExportKernelCompat.lean` -> `raisin-lean --strict-axioms --stats`
+       5. Git clean before/after -> signed receipt -> [x]
+  -> `scripts/b3e_bench_table.py --verify` (ONE unified Grand Table + per-column 🏅 🥈 🥉 + McNemar p)
 ```
 
-### `awesome_theorems`
+## 防污染铁律
 
-只提供可检索的形式化模式和定理背景。Putnam ID 命中、文本相似或外部 theorem
-anchor 均不计作证明证据。
-
-### `b3ehive`
-
-运行边界由 `EstimatorPolicy`、`RouteDecision`、`LooperLog` 和三态 checklist
-约束。默认 route 为高推理、强 Lean validator、候选隔离、master-only acceptance。
-
-### 春秋 skill
-
-只压缩自然语言提示；Lean、JSON、命令、路径、状态标记和验证证据保持原文精度。
-
-### GPT route
-
-默认使用 `gpt-5.6-sol` 与 `model_reasoning_effort=high`。每个 proposal 拥有
-独立工作区；模型可编译 scratch，但不得把 scratch 编译结果直接当作 master 证据。
-
-## 状态机
-
-```text
-[ ] -> [_] -> [x]
- |      |      |
- +------+-失败-+
-```
-
-- `[ ]`: 未产生可接受候选，或上游/验证失败。
-- `[_]`: worker 产生候选和自测 receipt；仍未接收。
-- `[x]`: master 在相同 benchmark commit 上创建新隔离副本并重新编译通过。
-
-## 任务 DAG
-
-每个任务至少包含：
-
-1. exact theorem statement 与 SHA-256；
-2. `with_answer` / `no_answer` track；
-3. retrieval digest；
-4. structural obligations；
-5. proposal/attempt receipts；
-6. compiler stdout/stderr、耗时和候选 hash；
-7. master receipt；
-8. failure class 与下一次 route。
-
-## 硬门
-
-- benchmark checkout 不可被 harness 改写；
-- theorem statement、假设、docstring、imports 不可变；
-- 禁止 `sorry`、`admit`、`axiom`、`unsafe` 和外部 oracle；
-- answer track 必须显式记录；
-- 不同 commit、toolchain、预算或题目集不可直接比较；
-- 没有独立 master receipt 不得写 `[x]`。
+1. 公平对刷模式默认 **`retrieval_enabled = false`**，不检索 `awesome_theorems` / `ai4math` / `math4s-lean4-vault`。
+2. [`priors/x4s_catcore_prior.md`](../priors/x4s_catcore_prior.md) 是静态公开、SHA-256 锁定、零题号零题解的 ~760 token 结构灵感文件，外部评审可 1 分钟全文审计。
+3. 严禁修改 benchmark 仓内任何字节；严禁将 PutnamBench 生成的证明文本推送至公开仓库。
