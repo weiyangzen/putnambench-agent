@@ -22,11 +22,12 @@ def main() -> int:
     p.add_argument("--out-subdir", default="w4_neon_shards")
     p.add_argument("--num-shards", type=int, default=48)
     p.add_argument("--card-tag", default="W3_offpeak_end")
+    p.add_argument("--slice-file", type=Path, default=None)
     args = p.parse_args()
 
     sel = argparse.Namespace(
         benchmark="putnam", bench_root=bp.ROOT / ".bench_sources" / "PutnamBench",
-        answer_track="no_answer", only_placeholders=False, slice_file=None, theorems=[], limit=0,
+        answer_track="no_answer", only_placeholders=False, slice_file=args.slice_file, theorems=[], limit=0,
     )
     all_tasks = bp.select_tasks(sel)
     task_domains = {t.task_id: sw.classify_domain(t) for t in all_tasks}

@@ -86,7 +86,8 @@ def write_tier_shards(items: list[dict], run_dir: Path, out_dir: Path, prefix: s
             band = sw.parse_putnam_difficulty(t)[0]
             lines.append(f"## Task `{t.task_id}` (Band {band} | `{dom}` | track=`{t.answer_track}` | errs={x['err_n']} | sorrys={x['sorrys']} | loc={x['loc']})")
             lines.append(f"- Edit existing proof in place: `{x['draft_path']}`")
-            lines.append(f"- Original read-only source: `{t.source_file}`")
+            lines.append("### Source Statement (READ-ONLY, `-- <answer>` stripped)")
+            lines.append(f"```lean\n{t.full_source.strip()}\n```")
             if x["pri"]:
                 lines.append("### Exact Lean 4.33.1 Compiler Diagnostics")
                 lines.append(f"```\n{x['pri']}\n```")
@@ -112,11 +113,12 @@ def main() -> int:
     p.add_argument("--neon-shard-size", type=int, default=5)
     p.add_argument("--carbon-shard-size", type=int, default=4)
     p.add_argument("--err-split", type=int, default=7, help="<=err_split with 0 sorrys -> Neon High surgical; else Carbon High")
+    p.add_argument("--slice-file", type=Path, default=None)
     args = p.parse_args()
 
     sel = argparse.Namespace(
         benchmark="putnam", bench_root=bp.ROOT / ".bench_sources" / "PutnamBench",
-        answer_track="no_answer", only_placeholders=False, slice_file=None, theorems=[], limit=0,
+        answer_track="no_answer", only_placeholders=False, slice_file=args.slice_file, theorems=[], limit=0,
     )
     all_tasks = bp.select_tasks(sel)
     task_domains = {t.task_id: sw.classify_domain(t) for t in all_tasks}

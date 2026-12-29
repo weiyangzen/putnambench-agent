@@ -45,6 +45,9 @@ def test_prompt_caps_and_contamination() -> None:
     t_pitfall = est_tokens(pitfall)
     assert t_pitfall <= 600, f"lean433_api_pitfall_card.md too large: {t_pitfall} tokens"
     assert not re.search(r"putnam_\d{4}", pitfall, flags=re.I), "Contamination: Putnam ID found in pitfall card!"
+    # Ensure Wave 4B shard builder never leaks raw `t.source_file` disk path to unstripped upstream files
+    w4b_src = (ROOT / "scripts" / "prep_w4b_surgical_shards.py").read_text(encoding="utf-8")
+    assert "t.source_file" not in w4b_src, "Leak: prep_w4b_surgical_shards.py must embed stripped t.full_source, not raw t.source_file!"
     sample = "abbrev foo_solution : Nat := sorry\n-- 42\ntheorem foo : foo_solution = 42 := sorry\n"
     stripped = b3e_prove.strip_no_answer_clues(sample)
     assert "-- 42" not in stripped and "abbrev foo_solution : Nat := sorry" in stripped
