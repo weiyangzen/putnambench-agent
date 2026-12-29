@@ -369,10 +369,14 @@ def main() -> int:
     p.add_argument("--pro-model", default="deepseek-v4-pro")
     p.add_argument("--w1-turns", type=int, default=16)
     p.add_argument("--w1-budget", type=float, default=0.022)
+    p.add_argument("--w1-effort", default="medium", help="Wave 1 reasoning_effort (none|low|medium|high|xhigh)")
+    p.add_argument("--w1-bare-band1", action="store_true", default=False, help="Use bare prompt (no pitfall/x4s) on Band 1 W1")
     p.add_argument("--w2-turns", type=int, default=16)
-    p.add_argument("--w2-budget", type=float, default=0.022)
+    p.add_argument("--w2-budget", type=float, default=0.032)
+    p.add_argument("--w2-effort", default="high", help="Wave 2 reasoning_effort (b3e_off/b3e_x4s + NGP)")
     p.add_argument("--w3-turns", type=int, default=22)
     p.add_argument("--w3-budget", type=float, default=0.075)
+    p.add_argument("--w3-effort", default="xhigh", help="Wave 3 reasoning_effort (full b3e_x4s + NGP 3+1+1)")
     p.add_argument("--turn-timeout", type=int, default=150)
     p.add_argument("--raisin-lean", default="raisin-lean")
     p.add_argument("--verify-host", default="sansha-56")
@@ -424,12 +428,15 @@ def main() -> int:
                     dom = task_domains[t.task_id]
                     s1 = ra.run_stage1_r0(t, tdir, args)
                     if not s1.get("passed"):
+                        use_bare = bool(args.w1_bare_band1 and b_no == 1)
                         use_x4s = (b_no == 3)
+                        w1_eff = "low" if (use_bare and args.w1_effort == "medium") else args.w1_effort
                         ra.run_repl_session(
                             t, tdir, "W1_FLASH_REPL", args.flash_model,
                             include_x4s=use_x4s, max_turns=args.w1_turns, max_budget_offpeak=args.w1_budget,
                             max_reasoning_per_turn=7000, seed_code="", seed_feedback="",
-                            args=args, extra_system_card=d_cards.get(dom, ""), ngp_311=False, domain_hint=dom,
+                            args=args, extra_system_card="" if use_bare else d_cards.get(dom, ""), ngp_311=False, domain_hint=dom,
+                            reasoning_effort=w1_eff, bare_mode=use_bare,
                         )
                     with lock:
                         done_ctr[0] += 1
@@ -469,7 +476,7 @@ def main() -> int:
                 ngp_solved = False
                 # REAL Pillar-4 NGP 3+1+1 (4 parallel skeletons + 3s Lean typecheck early-kill) on STUCK_GOAL tasks without a clean skeleton!
                 if not is_localized_api and not has_good_skel:
-                    ngp = ra.run_ngp_311_skeleton_fork(t, tdir, "W2", args.flash_model, seed_fb, d_cards.get(dom, ""), args)
+                    ngp = ra.run_ngp_311_skeleton_fork(t, tdir, "W2", args.flash_model, seed_fb, d_cards.get(dom, ""), args, reasoning_effort=args.w2_effort)
                     if ngp.get("passed"):
                         ngp_solved = True
                     elif ngp.get("chosen_skeleton"):
@@ -482,8 +489,9 @@ def main() -> int:
                     ra.run_repl_session(
                         t, tdir, "W2_FLASH_X4S_GLOBAL", args.flash_model,
                         include_x4s=(not is_localized_api), max_turns=args.w2_turns, max_budget_offpeak=args.w2_budget,
-                        max_reasoning_per_turn=7500, seed_code=seed_code, seed_feedback=seed_fb,
+                        max_reasoning_per_turn=9000, seed_code=seed_code, seed_feedback=seed_fb,
                         args=args, extra_system_card=d_cards.get(dom, ""), ngp_311=(not is_localized_api), domain_hint=dom,
+                        reasoning_effort=args.w2_effort, bare_mode=False,
                     )
                 with lock:
                     done_ctr[0] += 1
@@ -519,7 +527,7 @@ def main() -> int:
                 has_good_skel = bool(seed_code and "SKELETON_TYPECHECKS" in seed_fb and len(re.findall(r"\b(?:sorry|admit)\b", seed_code)) <= 2)
                 ngp_solved = False
                 if not is_localized_api and not has_near_complete and not has_good_skel:
-                    ngp = ra.run_ngp_311_skeleton_fork(t, tdir, "W3", args.flash_model, seed_fb, d_cards.get(dom, ""), args, weird_model=args.pro_model)
+                    ngp = ra.run_ngp_311_skeleton_fork(t, tdir, "W3", args.flash_model, seed_fb, d_cards.get(dom, ""), args, weird_model=args.pro_model, reasoning_effort=args.w3_effort)
                     if ngp.get("passed"):
                         ngp_solved = True
                     elif ngp.get("chosen_skeleton"):
@@ -531,18 +539,20 @@ def main() -> int:
                 if not ngp_solved:
                     s3 = ra.run_repl_session(
                         t, tdir, "W3_V4PRO_REPL", args.pro_model,
-                        include_x4s=(not is_localized_api), max_turns=args.w3_turns, max_budget_offpeak=args.w3_budget,
-                        max_reasoning_per_turn=7000, seed_code=seed_code, seed_feedback=seed_fb,
+                        include_x4s=True, max_turns=args.w3_turns, max_budget_offpeak=args.w3_budget,
+                        max_reasoning_per_turn=14000, seed_code=seed_code, seed_feedback=seed_fb,
                         args=args, extra_system_card=d_cards.get(dom, ""), ngp_311=(not is_localized_api), domain_hint=dom,
+                        reasoning_effort=args.w3_effort, bare_mode=False,
                     )
                     cand_p = tdir / "candidate.lean"
                     if not s3.get("passed") and cand_p.is_file() and 1 <= int(s3.get("best_errors", 999)) <= 6:
                         ra.run_repl_session(
                             t, tdir, "W3_FLASH_CLOSER", args.flash_model,
-                            include_x4s=False, max_turns=6, max_budget_offpeak=0.012,
+                            include_x4s=False, max_turns=8, max_budget_offpeak=0.020,
                             max_reasoning_per_turn=6000, seed_code=cand_p.read_text(encoding="utf-8"),
                             seed_feedback=str(s3.get("best_feedback") or ""), args=args,
                             extra_system_card=d_cards.get(dom, ""), ngp_311=False, domain_hint=dom,
+                            reasoning_effort="low", bare_mode=False,
                         )
                 with lock:
                     done_ctr[0] += 1

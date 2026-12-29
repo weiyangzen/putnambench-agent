@@ -194,7 +194,18 @@ You are an elite Lean 4.33.1 / Mathlib v4.33.1 interactive theorem prover.
 """
 
 
-def build_repl_system(include_x4s: bool, extra_system_card: str = "") -> str:
+BARE_REPL_SYSTEM_RULES = """\
+You are a Lean 4.33.1 / Mathlib v4.33.1 theorem prover.
+Use `write_and_check` and `patch_and_check` (and `search_mathlib` / `lean_probe` if needed) to write a complete, self-contained Lean 4.33.1 proof.
+Preserve ALL `import` lines, `(noncomputable) abbrev *_solution : <Type>` signature, and the exact `theorem` header verbatim.
+If `abbrev <name>_solution` is present, fill it with an explicit closed-form mathematical value (never `Classical.choose`/`Classical.epsilon` or restating the theorem predicate).
+Final file must have ZERO `sorry`, `admit`, `axiom`, `unsafe`, `partial`, `implemented_by`, `native_decide`, and standard axioms only. Once verified, reply `DONE`.
+"""
+
+
+def build_repl_system(include_x4s: bool, extra_system_card: str = "", bare_mode: bool = False) -> str:
+    if bare_mode:
+        return BARE_REPL_SYSTEM_RULES.strip()
     pitfall = bp.PITFALL_CARD_PATH.read_text(encoding="utf-8").strip()
     parts = [REPL_SYSTEM_RULES.strip(), pitfall]
     if extra_system_card.strip():
@@ -235,7 +246,10 @@ def run_remote_lean_raw(code: str, verify_host: str, remote_lean_root: str, loca
         except subprocess.TimeoutExpired:
             return 124, f"Lean compile timed out after {timeout_s}s"
         finally:
-            tmp_p.unlink(missing_ok=True)
+            try:
+                tmp_p.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def format_code_around_errors(code: str, err_blob: str) -> str:
@@ -337,6 +351,7 @@ def deepseek_chat_turn_stream(
     max_tokens: int,
     max_reasoning_tokens: int,
     timeout_s: int,
+    reasoning_effort: str = "",
 ) -> tuple[dict, dict, bool]:
     """One streaming tool-capable DeepSeek API turn with live 1:1 reasoning spiral circuit breaker.
 
@@ -350,15 +365,20 @@ def deepseek_chat_turn_stream(
         "stream_options": {"include_usage": True},
         "max_tokens": max_tokens,
     }
+    if reasoning_effort:
+        body["reasoning_effort"] = reasoning_effort
     if tools:
         body["tools"] = tools
     payload = json.dumps(body).encode("utf-8")
+
+    base_url = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
+    chat_url = base_url if base_url.endswith("/chat/completions") else f"{base_url}/chat/completions"
 
     t0 = time.monotonic()
     last_err = ""
     for try_idx in range(4):
         req = urllib.request.Request(
-            "https://api.deepseek.com/chat/completions",
+            chat_url,
             data=payload,
             headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         )
@@ -509,6 +529,7 @@ def run_ngp_311_skeleton_fork(
     extra_system_card: str,
     args: argparse.Namespace,
     weird_model: str = "",
+    reasoning_effort: str = "",
 ) -> dict:
     """REAL Parallel 4-Branch Pillar-4 NGP `3 Good + 1 Bad + 1 Weird-but-Principled` + 3s Lean early-kill!
 
@@ -551,6 +572,7 @@ def run_ngp_311_skeleton_fork(
         ]
         msg, meta, sp_cut = deepseek_chat_turn_stream(
             api_key, b_model, msgs, tools=[], max_tokens=6144, max_reasoning_tokens=5500, timeout_s=90,
+            reasoning_effort=reasoning_effort,
         )
         raw = str(msg.get("content") or "")
         (ndir / f"{lbl}.raw").write_text(raw, encoding="utf-8")
@@ -673,6 +695,8 @@ def run_repl_session(
     extra_system_card: str = "",
     ngp_311: bool = False,
     domain_hint: str = "",
+    reasoning_effort: str = "",
+    bare_mode: bool = False,
 ) -> dict:
     """Run one multi-turn interactive Lean-REPL agent session on `task`."""
     rec_path = tdir / f"{stage_name}.json"
@@ -682,7 +706,7 @@ def run_repl_session(
     sdir = tdir / stage_name
     sdir.mkdir(parents=True, exist_ok=True)
     api_key = bp.load_deepseek_api_key()
-    sys_prompt = build_repl_system(include_x4s=include_x4s, extra_system_card=extra_system_card)
+    sys_prompt = build_repl_system(include_x4s=include_x4s, extra_system_card=extra_system_card, bare_mode=bare_mode)
 
     user_parts = [
         f"Prove `{task.task_id}` (`theorem {task.theorem}`, track=`{task.answer_track}`).",
@@ -738,6 +762,7 @@ def run_repl_session(
     max_searches = 6
     acc = {
         "task_id": task.task_id, "stage": stage_name, "model": model, "passed": False,
+        "reasoning_effort": reasoning_effort or "default", "bare_mode": bare_mode, "include_x4s": include_x4s,
         "answer_track": task.answer_track, "has_answer_placeholder": task.has_answer_placeholder,
         "prompt_source_sha256": bp.sha256_text(task.full_source),
         "prompt_user_sha256": bp.sha256_text(user_content),
@@ -758,6 +783,7 @@ def run_repl_session(
             max_tokens=20480,
             max_reasoning_tokens=turn_reas_cap,
             timeout_s=args.turn_timeout,
+            reasoning_effort=reasoning_effort,
         )
         acc["turns_used"] = turn
         acc["cost_usd"] = round(acc["cost_usd"] + meta["cost_usd"], 6)

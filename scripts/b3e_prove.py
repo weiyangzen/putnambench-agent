@@ -42,6 +42,10 @@ DEEPSEEK_PRICING = {
         "peak": {"input": 0.15, "cache_hit": 0.003, "output": 0.60},
         "offpeak": {"input": 0.15, "cache_hit": 0.003, "output": 0.60},
     },
+    "deepseek-v4.1-flash": {
+        "peak": {"input": 0.15, "cache_hit": 0.003, "output": 0.60},
+        "offpeak": {"input": 0.15, "cache_hit": 0.003, "output": 0.60},
+    },
     "deepseek-v4-pro": {
         "peak": {"input": 1.32, "cache_hit": 0.044, "output": 3.96},
         "offpeak": {"input": 0.66, "cache_hit": 0.022, "output": 1.98},
