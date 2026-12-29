@@ -221,12 +221,14 @@ def run_remote_lean_raw(code: str, verify_host: str, remote_lean_root: str, loca
         if verify_host:
             remote_tmp = f"/tmp/b3e_repl_{tag}_{abs(hash(code)) % 1000000}.lean"
             cm_slot = abs(hash(tag)) % 6
+            r_elan = os.getenv("B3_REMOTE_ELAN_HOME", "").strip()
+            elan_prefix = f'export ELAN_HOME="{r_elan}" PATH="{r_elan}/bin:$HOME/.elan/bin:$HOME/bin:$PATH"' if r_elan else 'export PATH="$HOME/.elan/bin:$HOME/bin:$PATH"'
             cmd = [
                 "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
                 "-o", "ControlMaster=auto", "-o", "ControlPersist=300",
                 "-o", f"ControlPath=/tmp/b3e_cm_{cm_slot}",
                 verify_host,
-                f'export PATH="$HOME/.elan/bin:$HOME/bin:$PATH" && cat > {remote_tmp} && cd {remote_lean_root} && timeout {timeout_s} lake env lean {remote_tmp}; rc=$?; rm -f {remote_tmp}; exit $rc',
+                f'{elan_prefix} && cat > {remote_tmp} && cd {remote_lean_root} && timeout {timeout_s} lake env lean {remote_tmp}; rc=$?; rm -f {remote_tmp}; exit $rc',
             ]
             for att in range(3):
                 try:

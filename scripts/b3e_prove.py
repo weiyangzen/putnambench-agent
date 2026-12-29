@@ -816,9 +816,11 @@ def run_verifier(
     require_raisin: bool,
     verify_host: str = "",
     remote_bench_lean_root: str = "",
-    remote_b3e_root: str = "/home/sansha-2/external/Github/b3e-math",
+    remote_b3e_root: str = "",
     fast_worker: bool = False,
 ) -> dict:
+    if not remote_b3e_root:
+        remote_b3e_root = os.getenv("B3_REMOTE_B3E_ROOT", "/home/sansha-2/external/Github/b3e-math")
     cmd = [
         "bash", str(VERIFY_SH),
         "--bench-lean-root", task.bench_lean_root,

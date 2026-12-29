@@ -77,6 +77,7 @@ payload = json.dumps({
     "answer_mode": ans_mode,
     "req_flag": req_flag,
     "fast_flag": fast_flag,
+    "r_elan": os.environ.get("B3_REMOTE_ELAN_HOME", ""),
 }).encode("utf-8")
 
 remote_py = r'''
@@ -91,7 +92,12 @@ try:
     rec_path = tmp / "receipt.json"
     env = os.environ.copy()
     home = os.path.expanduser("~")
-    env["PATH"] = f"{home}/.elan/bin:{home}/bin:" + env.get("PATH", "")
+    r_elan = data.get("r_elan") or ""
+    if r_elan:
+        env["ELAN_HOME"] = r_elan
+        env["PATH"] = f"{r_elan}/bin:{home}/.elan/bin:{home}/bin:" + env.get("PATH", "")
+    else:
+        env["PATH"] = f"{home}/.elan/bin:{home}/bin:" + env.get("PATH", "")
     rl_bin = os.path.expandvars(data["raisin_lean"]).replace("$HOME", home)
     cmd = [
         "bash", f'{data["r_b3e"]}/scripts/b3e_verify.sh',
