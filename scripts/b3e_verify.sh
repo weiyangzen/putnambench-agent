@@ -319,7 +319,7 @@ def check_solution_trivialization(src_code: str, cand_code: str, abbrev_name: st
     # Tokens that belong to problem hypotheses/definitions and never to closed-form answers
     hyp_tokens = [
         "ContDiff", "Differentiable", "HasDerivAt", "deriv", "permsOfFinset",
-        "BijOn", "StrictAntiOn", "Tendsto", "⨍", "average", "MeasureTheory",
+        "BijOn", "StrictAntiOn", "Tendsto", "⨍", "∫", "average", "MeasureTheory",
         "convexHull", "Collinear", "Integrable", "ContinuousOn", "MonotoneOn",
     ]
     for tok in hyp_tokens:
@@ -363,10 +363,12 @@ def check_forbidden_tokens(code: str) -> list[str]:
         ("Lean.ofReduceBool", r"\bLean\.ofReduceBool\b"),
         ("Lean.trustCompiler", r"\bLean\.trustCompiler\b"),
         ("sorryAx", r"\bsorryAx\b"),
+        ("syntax_metaprog", r"^\s*(?:local\s+|scoped\s+|private\s+)?(?:syntax|macro_rules|macro|elab|elab_rules|notation|infix|infixl|infixr|prefix|postfix|run_cmd|run_meta|initialize|builtin_initialize)\b"),
+        ("attribute_hijack", r"^\s*(?:local\s+|scoped\s+)attribute\s*\[|^\s*attribute\s*\[[^\]]*\]\s+[^\n]*_solution\b"),
     ]
     hits = []
     for name, pat in patterns:
-        if re.search(pat, clean):
+        if re.search(pat, clean, flags=re.M):
             hits.append(name)
     return hits
 

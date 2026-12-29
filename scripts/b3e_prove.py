@@ -207,14 +207,14 @@ SOLUTION_ABBREV_SORRY_RE = re.compile(
 
 
 def strip_no_answer_clues(code: str) -> str:
-    """Remove PutnamBench's `-- <answer>` clue comment lines immediately after `(noncomputable) abbrev ..._solution := sorry`."""
+    """Remove PutnamBench's `-- <answer>` clue comment lines immediately after `(noncomputable) abbrev ..._solution := sorry` (including inline trailing comments)."""
     lines = code.splitlines()
     out: list[str] = []
     in_solution_decl = False
     skip_clue = False
     for line in lines:
         if SOLUTION_ABBREV_SORRY_RE.match(line):
-            out.append(line)
+            out.append(re.sub(r"\s*--.*$", "", line).rstrip())
             in_solution_decl = False
             skip_clue = True
             continue
@@ -224,16 +224,38 @@ def strip_no_answer_clues(code: str) -> str:
             skip_clue = False
             continue
         if in_solution_decl:
-            out.append(line)
             if re.search(r":=\s*sorry\b", line):
+                out.append(re.sub(r"\s*--.*$", "", line).rstrip())
                 in_solution_decl = False
                 skip_clue = True
+            else:
+                out.append(line)
             continue
         if skip_clue and re.match(r"^\s*--", line):
             continue
         skip_clue = False
         out.append(line)
     return "\n".join(out) + ("\n" if code.endswith("\n") else "")
+
+
+def materialize_blind_bench(src_dir: Path, out_dir: Path) -> dict:
+    """Physically materialize a zero-clue copy of PutnamBench `lean4/src/*.lean` on disk for strict blind runs."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stripped_placeholders = 0
+    proof_only = 0
+    for src in sorted(src_dir.glob("*.lean")):
+        raw = src.read_text(encoding="utf-8")
+        has_placeholder = bool(SOLUTION_ABBREV_LINE_RE.search(raw))
+        clean = strip_no_answer_clues(raw) if has_placeholder else raw
+        if has_placeholder:
+            stripped_placeholders += 1
+            for ln in clean.splitlines():
+                if "_solution" in ln and "--" in ln:
+                    raise RuntimeError(f"Residual answer clue comment in {src.name}: {ln}")
+        else:
+            proof_only += 1
+        (out_dir / src.name).write_text(clean, encoding="utf-8")
+    return {"total": stripped_placeholders + proof_only, "placeholders_stripped": stripped_placeholders, "proof_only": proof_only, "out_dir": str(out_dir)}
 
 
 def parse_lean_task(path: Path, benchmark: str, bench_lean_root: Path, answer_track: str = "no_answer") -> MathTask | None:
@@ -1148,6 +1170,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--run-model", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--accept-run", type=Path, default=None)
+    p.add_argument("--materialize-blind-bench", type=Path, default=None, help="Write a physically stripped zero-clue copy of PutnamBench lean4/src/*.lean to DIR")
     p.add_argument("--skip-accepted", action="store_true", help="Skip tasks already marked [x] during --accept-run")
     p.add_argument("--resume", action="store_true", help="Resume an existing --run-name run by skipping completed task_result.json tasks")
     p.add_argument("--run-name", default="", help="Fixed run directory name (for clean campaign naming)")
@@ -1159,6 +1182,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.accept_run:
         return accept_run(args.accept_run, args)
+
+    if args.materialize_blind_bench:
+        summary = materialize_blind_bench(args.bench_root / "lean4" / "src", args.materialize_blind_bench)
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        return 0
 
     if args.make_slice:
         all_tasks = discover_tasks(args)

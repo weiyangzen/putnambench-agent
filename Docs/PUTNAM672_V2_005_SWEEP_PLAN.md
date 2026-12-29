@@ -1,5 +1,7 @@
 # PutnamBench `672 / 672`（`no_answer`）从头到尾 `$0.05` 屠榜端到端执行计划（`b3e-math v2.0`）
 
+> **历史规划注记（`2026-12-29` `v3.6.1` 审计修订）**：本文档系 `2026-12-25` 的架构规划原稿；正式交付结果以根目录 [`README.md`](../README.md) 及 [`SUBMISSION_PLAN_PUTNAMBENCH.md`](./SUBMISSION_PLAN_PUTNAMBENCH.md) 的 `b3e-math v3.6.1` 清洁盲跑口径为准（`346` 道占位符题 [`246 abbrev + 100 noncomputable abbrev`] + `326` 道纯证明题）。
+
 > **编制日期 (UTC)**：`2026-12-25`｜**架构基线**：融合 `X4S_30K_FIVE_PILLAR_TACKLE_OPTIMIZE_STRATEGY.md (v2.0)` 六柱补齐版 + PutnamBench `672/672` v1 实盘账本（`cost_summary.json`，`100.0%` 忠实通关）
 > **目标赛题**：`trishullab/PutnamBench` 全量 **`672` 题 `no_answer`（`lean-nosolution`）**，上游工具链 `Lean v4.33.1` + Mathlib `v4.33.1`
 > **核心商业目标**：在不牺牲 `100.0%` 忠实通关率、不触发任何污染争议的前提下，把单题均价从 v1 实测的 **`$0.542` Std / `$0.287` Batch** 压降至 **`$0.08–$0.10`（峰时标准 API，正面腰斩 NEAR AI `$0.17` `with_answer` 夺总榜 #1）**，并在离峰 0.5× + Gemini Batch 0.5× 下打穿 **`$0.046–$0.054/题`** 屠榜！
@@ -63,7 +65,7 @@
 
 ```mermaid
 flowchart TD
-  S0["Stage 0 · 冻仓锁题与静态分诊 (672 题 · 2 min · $0)<br/>冻结 Commit + statement_sha256 + 标记 246 道 abbrev 忠实题"] --> S1
+  S0["Stage 0 · 冻仓锁题与静态分诊 (672 题 · 2 min · $0)<br/>冻结 Commit + statement_sha256 + 标记 346 道 abbrev 忠实题"] --> S1
   S1["Stage 1 · 零 API 前筛 (R0 策略 + 可选 R1_CLEAN 4090D · 25 min · $0)<br/>Mode A 截 ~20 题 (余 652) | Mode B 截 ~115 题 (余 557)"] --> S2
   S2["Stage 2 · R2 DeepSeek V4.1 Flash 全梯前筛 (40 min · ~$0.012-$0.015/题)<br/>Pass 2A b3e_off + 静态避坑卡 -> Pass 2B b3e_x4s 报错接力 (6.8x ROI)<br/>再解 ~105-125 题，剩余 ~440-520 题附报错分类标签交棒"] --> ROUTER{"报错信号路由器<br/>(零 LLM 正则分流)"}
 
@@ -73,18 +75,18 @@ flowchart TD
   S3A & S3B -->|"一次编过 ~230-270 题；余 ~200-240 份 <=120 行近编译草稿"| S4
   S4["Stage 4 · R2 Flash 真·单引理 SEARCH/REPLACE 局部 diff 修补器 (45 min · ~$0.005/题)<br/>仅吐报错引理 30-100 行局部补丁 + <=4 轮错误棘轮 -> 冲 ~88%-90% 收口<br/>累计通关 ~637-645 / 672 (94.8%-96.0%)"] --> S5
   S5["Stage 5 · R4 Gemini Carbon High 极窄外科收口 (仅余 ~27-35 题 <=5% · 1.5 h)<br/>携带草稿 + NEXT.md 局部 edit_file，死路才启尾端 NGP -> 100% 收口 672/672"] --> S6
-  S6["Stage 6 · Master 独占终审与交付 (30 min · $0)<br/>b3e_verify.sh (pp.fullNames) + 246/246 Gate-4B + raisin-lean v0.8.2 + 统一账本大表 + 私有 tar.gz"]
+  S6["Stage 6 · Master 独占终审与交付 (30 min · $0)<br/>b3e_verify.sh (pp.fullNames) + 346/346 Gate-4B + raisin-lean v0.8.2 + 统一账本大表 + 私有 tar.gz"]
 ```
 
 ### 各阶段精确操作清单与参数锁定
 
 - **Stage 0 · 冻仓锁题与静态分诊（`672` 题，`~2 min`，`$0.00`）**
   1. 在 `50.56`（`32C / 90 GiB RAM / RTX 4090 D 48GB`）锁定只读上游 `PutnamBench` Commit 及 `Lean v4.33.1` 预编译 `.lake`；
-  2. 运行 `scripts/b3e_prove.py --init-manifest --bench putnam --mode no_answer` 锁定 672 题 `statement_sha256`、`header_sha256` 与 `246` 道 `abbrev *_solution` 清单；
+  2. 运行 `scripts/b3e_prove.py --init-manifest --bench putnam --mode no_answer` 锁定 672 题 `statement_sha256`、`header_sha256` 与 `346` 道 `(noncomputable) abbrev *_solution` 清单；
   3. 排序执行波次（完全不跨题共享，仅便于早发现工程异常）：`Batch-0` 先跑前 `50` 题做全漏斗熔断体检 → 通过 4 条止损红线后全速释放剩余 `622` 题！
 
 - **Stage 1 · 零 API 前筛（`~2–25 min`，`$0.00`）**
-  1. **`R0` 确定性策略链（`5s/题`，32 核并行）**：仅对无 `abbrev *_solution` 的 `426` 道纯证明题尝试 `decide / omega / rfl / ring / norm_num / linarith / nlinarith / simp / aesop / grind`，预期秒杀 `~15–25` 题；
+  1. **`R0` 确定性策略链（`5s/题`，32 核并行）**：仅对无 `abbrev *_solution` 的 `326` 道纯证明题尝试 `decide / omega / rfl / ring / norm_num / linarith / nlinarith / simp / aesop / grind`，预期秒杀 `~15–25` 题；
   2. **`R1_CLEAN` 本地 `4090D`（双模式可选）**：
      - **Mode A（默认最硬审计模式：零本地微调）**：跳过 `R1`，100% 纯公开 API 跑完，彻底免除评审对本地训练数据的任何疑问；
      - **Mode B（极限低价模式）**：仅使用公开无污染基础开源权重（如原版 `DeepSeek-Prover-V2-7B` / `Goedel-Prover-V2-8B`，或严格零 Putnam 污染的 `models/r1_clean/`），在 `50.56` `4090D` 上 `4×` 并发跑 `pass@2`（`30s/题`），预期零 API 拦截 `~95–115` 题（含 `R0` 共 `~17%`）。
@@ -116,7 +118,7 @@ flowchart TD
 
 - **Stage 6 · Master 独占终审、忠实度审计与防泄密封装（`~30 min`，`$0.00`）**
   1. `scripts/b3e_verify.sh` 全量 672 题独立隔离冷重编（强制 `set_option pp.fullNames true in #print axioms` 仅含 `{propext, Classical.choice, Quot.sound}`，`statement_sha256` 100% 恒等，benchmark 仓 `git status` 洁净）；
-  2. `scripts/audit_answer_faithfulness.py` + 人工复核全部 `246/246` `abbrev *_solution`（`trivialization_flags = 0`）；
+  2. `scripts/audit_answer_faithfulness.py` + 人工复核全部 `346/346` `(noncomputable) abbrev *_solution`（`trivialization_flags = 0`）；
   3. `raisin-lean v0.8.2 --strict-axioms --stats`（256MB 栈）32 核并行全量独立内核重放（确保 `0 kernel_rejected`）；
   4. 自动聚合所有阶段 `opencode` / API 计费日志生成 `cost_summary.json`（断言 `missing_transcripts == []`）+ `b3e_bench_table.py --verify`；
   5. 打包私有验证包 `putnam672_v2_005_private_bundle.tar.gz` + `SHA256SUMS`，断言公开仓 `git ls-files '*.lean'` 为空，私信维护者刷新 **Featured 总榜 #1**！

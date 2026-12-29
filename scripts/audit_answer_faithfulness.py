@@ -27,6 +27,7 @@ TRIVIALIZATION_PATTERNS = [
     ("Function.invFun", r"\bFunction\.invFun\b"),
     ("tactic_classical_in_abbrev", r"\bby\s+classical\b|^\s*by\b"),
     ("sorry_in_abbrev", r"\bsorry\b"),
+    ("metaprog_shadowing", r"\b(?:syntax|macro_rules|macro|elab|elab_rules|notation)\b"),
 ]
 
 

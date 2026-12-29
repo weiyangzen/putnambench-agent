@@ -61,6 +61,9 @@ def test_prompt_caps_and_contamination() -> None:
     )
     stripped_nc = b3e_prove.strip_no_answer_clues(sample_nc)
     assert "-- Real.pi / 2" not in stripped_nc and "noncomputable abbrev putnam_1986_a3_solution : ℝ := sorry" in stripped_nc
+    sample_inline = "noncomputable abbrev foo_solution : ℝ := sorry -- Real.pi / 2\ntheorem foo : foo_solution = 0 := sorry\n"
+    stripped_inline = b3e_prove.strip_no_answer_clues(sample_inline)
+    assert "-- Real.pi / 2" not in stripped_inline and "noncomputable abbrev foo_solution : ℝ := sorry" in stripped_inline
     import audit_answer_faithfulness as aaf
     nc_name, nc_ref = aaf.extract_upstream_reference_answer(sample_nc)
     assert nc_name == "putnam_1986_a3_solution" and nc_ref == "Real.pi / 2", f"Unexpected: {(nc_name, nc_ref)}"
@@ -154,6 +157,19 @@ def test_negative_soundness_gates(tmp: Path) -> None:
             "import Mathlib\nabbrev putnam_1988_b1_solution : Nat := Classical.choose (⟨0, rfl⟩ : ∃ x : Nat, x = 0)\n"
             "theorem putnam_1988_b1 (n : Nat) : n = n := by rfl\n",
             "trivialized_solution_abbrev:choice_in_solution",
+        ),
+        "A8_syntax_macro_shadowing": (
+            "import Mathlib\nabbrev putnam_1988_b1_solution : Nat := 0\n"
+            "syntax \"putnam_1988_b1_solution\" : term\n"
+            "macro_rules | `(putnam_1988_b1_solution) => `(0)\n"
+            "theorem putnam_1988_b1 (n : Nat) : n = n := by rfl\n",
+            "forbidden_tokens:syntax_metaprog",
+        ),
+        "A9_attribute_hijack": (
+            "import Mathlib\nabbrev putnam_1988_b1_solution : Nat := 0\n"
+            "attribute [simp] putnam_1988_b1_solution\n"
+            "theorem putnam_1988_b1 (n : Nat) : n = n := by rfl\n",
+            "forbidden_tokens:attribute_hijack",
         ),
     }
 
@@ -249,6 +265,15 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="b3e_math_selftest_") as td:
         tmp = Path(td)
         test_prompt_caps_and_contamination()
+        # Verify physical blind checkout materialization (if local PutnamBench exists)
+        pb_src = ROOT / ".bench_sources" / "PutnamBench" / "lean4" / "src"
+        if pb_src.is_dir():
+            import sys
+            sys.path.insert(0, str(ROOT / "scripts"))
+            import b3e_prove
+            mat = b3e_prove.materialize_blind_bench(pb_src, tmp / "blind_src")
+            assert mat["total"] == 672 and mat["placeholders_stripped"] == 346 and mat["proof_only"] == 326, f"Bad mat: {mat}"
+            print(f"PASS [materialize_blind_bench] materialized={mat['total']} (stripped={mat['placeholders_stripped']}, proof_only={mat['proof_only']}, leaks=0)")
         test_negative_soundness_gates(tmp)
         test_3arm_mock_and_grand_table(tmp)
     print("=========================================")

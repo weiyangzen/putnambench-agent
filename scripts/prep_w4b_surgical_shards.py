@@ -28,32 +28,40 @@ def inspect_task_draft(t: bp.MathTask, run_dir: Path) -> dict:
     tdir = run_dir / "tasks" / t.task_id
     w4c = tdir / "w4_cand.lean"
     cand = tdir / "candidate.lean"
-    draft_path = w4c if w4c.is_file() else cand
+    draft_path = w4c if w4c.is_file() else (cand if cand.is_file() else w4c)
     code = draft_path.read_text(encoding="utf-8") if draft_path.is_file() else ""
     sorrys = len(re.findall(r"\b(?:sorry|admit)\b", code)) if code else 999
     err_n = 999
     pri = ""
     snip = ""
-    # Prefer W4_FLASH_CLOSER/precheck_verify.json (fresh verify of pristine w4_cand.lean!)
-    for vp in (
-        tdir / "W4_FLASH_CLOSER" / "precheck_verify.json",
-        tdir / "W4_NEON_HIGH" / "verify.json",
-        tdir / "W4_NEON_XHIGH" / "verify.json",
-    ):
-        if vp.is_file():
-            try:
-                vd = json.loads(vp.read_text(encoding="utf-8"))
-                blob = ((vd.get("lean_stdout") or "") + "\n" + (vd.get("lean_stderr") or "")).strip()
-                if vd.get("validation") == "lean_compile_fail":
-                    err_n = patcher.count_lean_errors(vd)
-                    pri = patcher.prioritize_errors_first(blob, 1800)
-                    snip = ra.format_code_around_errors(code, pri) if code else ""
-                else:
-                    err_n = 99
-                    pri = f"VERIFIER_REJECTED ({vd.get('validation')}): {blob[:1000]}"
-                break
-            except Exception:
-                pass
+    # Pick the freshest verify.json across all Wave 4 / 4B stages so diagnostics always match w4_cand.lean
+    cand_vps = [
+        vp for vp in (
+            tdir / "W4_FLASH_CLOSER" / "precheck_verify.json",
+            tdir / "W4_NEON_HIGH" / "verify.json",
+            tdir / "W4_NEON_XHIGH" / "verify.json",
+            tdir / "W4B_NEON_HIGH" / "verify.json",
+            tdir / "W4B_NEON_XHIGH" / "verify.json",
+            tdir / "W4B_CARBON_HIGH" / "verify.json",
+            tdir / "W4C_CARBON_HIGH" / "verify.json",
+        )
+        if vp.is_file()
+    ]
+    cand_vps.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    for vp in cand_vps:
+        try:
+            vd = json.loads(vp.read_text(encoding="utf-8"))
+            blob = ((vd.get("lean_stdout") or "") + "\n" + (vd.get("lean_stderr") or "")).strip()
+            if vd.get("validation") == "lean_compile_fail":
+                err_n = patcher.count_lean_errors(vd)
+                pri = patcher.prioritize_errors_first(blob, 1800)
+                snip = ra.format_code_around_errors(code, pri) if code else ""
+            else:
+                err_n = 99
+                pri = f"VERIFIER_REJECTED ({vd.get('validation')}): {blob[:1000]}"
+            break
+        except Exception:
+            pass
     return {
         "task": t, "draft_path": draft_path, "loc": len(code.splitlines()) if code else 0,
         "sorrys": sorrys, "err_n": err_n, "pri": pri, "snip": snip,
