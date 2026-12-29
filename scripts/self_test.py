@@ -48,6 +48,48 @@ def test_prompt_caps_and_contamination() -> None:
     sample = "abbrev foo_solution : Nat := sorry\n-- 42\ntheorem foo : foo_solution = 42 := sorry\n"
     stripped = b3e_prove.strip_no_answer_clues(sample)
     assert "-- 42" not in stripped and "abbrev foo_solution : Nat := sorry" in stripped
+    # Regression test: `noncomputable abbrev` placeholders (e.g. putnam_1986_a3) MUST also be detected and stripped!
+    sample_nc = (
+        "import Mathlib\nopen Real\n\n"
+        "noncomputable abbrev putnam_1986_a3_solution : ℝ := sorry\n"
+        "-- Real.pi / 2\n"
+        "/-- Evaluate sum -/\n"
+        "theorem putnam_1986_a3 : putnam_1986_a3_solution = Real.pi / 2 := sorry\n"
+    )
+    stripped_nc = b3e_prove.strip_no_answer_clues(sample_nc)
+    assert "-- Real.pi / 2" not in stripped_nc and "noncomputable abbrev putnam_1986_a3_solution : ℝ := sorry" in stripped_nc
+    import audit_answer_faithfulness as aaf
+    nc_name, nc_ref = aaf.extract_upstream_reference_answer(sample_nc)
+    assert nc_name == "putnam_1986_a3_solution" and nc_ref == "Real.pi / 2", f"Unexpected: {(nc_name, nc_ref)}"
+    # Exhaustive regression over full local PutnamBench checkout (if present): all 346/346 placeholders (246 abbrev + 100 noncomputable abbrev)
+    pb_src = ROOT / ".bench_sources" / "PutnamBench" / "lean4" / "src"
+    if pb_src.is_dir():
+        lean_root = pb_src.parent
+        ph_cnt = 0
+        nc_cnt = 0
+        po_cnt = 0
+        for p in sorted(pb_src.glob("putnam_*.lean")):
+            raw = p.read_text(encoding="utf-8")
+            t = b3e_prove.parse_lean_task(p, "putnam", lean_root, answer_track="no_answer")
+            assert t is not None, f"Failed to parse {p.name}"
+            has_sol_token = "_solution" in raw
+            assert t.has_answer_placeholder == has_sol_token, f"Placeholder mismatch on {p.name}: {t.has_answer_placeholder} vs {has_sol_token}"
+            if has_sol_token:
+                ph_cnt += 1
+                if re.search(r"^\s*noncomputable\s+abbrev\s+\S+_solution\b", raw, flags=re.M):
+                    nc_cnt += 1
+                assert t.answer_track == "no_answer", f"Wrong track on {p.name}: {t.answer_track}"
+                nm, ref = aaf.extract_upstream_reference_answer(raw)
+                assert nm is not None and ref is not None, f"audit_answer_faithfulness missed {p.name}"
+                # Ensure the exact `-- <ref>` clue line after `_solution := sorry` is NOT in t.full_source
+                m_clue = re.search(r"abbrev\s+\S+_solution\s*:.*?:=\s*sorry[^\n]*\n(\s*--[^\n]*)", raw)
+                assert m_clue is not None, f"Expected clue line in {p.name}"
+                assert m_clue.group(1) not in t.full_source, f"LEAKED answer comment in {p.name}: {m_clue.group(1)}"
+            else:
+                po_cnt += 1
+                assert t.answer_track == "proof_only", f"Wrong track on proof_only {p.name}: {t.answer_track}"
+        assert ph_cnt >= 346 and nc_cnt >= 100, f"Unexpected counts: ph={ph_cnt}, nc={nc_cnt}, po={po_cnt}"
+        print(f"PASS [putnam_full_checkout_no_answer_strip] placeholders={ph_cnt} (noncomputable={nc_cnt}), proof_only={po_cnt}, leaks=0")
     # Verify error signal router & SEARCH/REPLACE leaf-diff patcher
     assert b3e_prove.classify_lean_error("foo.lean:12:4: error: unknown identifier 'Finset.sum_boole'") == "API_SYNTAX"
     assert b3e_prove.classify_lean_error("foo.lean:18:2: error: unsolved goals\n⊢ 1 = 2") == "STUCK_GOAL"
@@ -104,6 +146,11 @@ def test_negative_soundness_gates(tmp: Path) -> None:
             "import Mathlib\nabbrev putnam_1988_b1_solution : Bool := true\n"
             "theorem putnam_1988_b1 (n : Nat) : n = n := by rfl\n",
             "solution_abbrev_signature_mismatch",
+        ),
+        "A7_solution_trivialization_choice": (
+            "import Mathlib\nabbrev putnam_1988_b1_solution : Nat := Classical.choose (⟨0, rfl⟩ : ∃ x : Nat, x = 0)\n"
+            "theorem putnam_1988_b1 (n : Nat) : n = n := by rfl\n",
+            "trivialized_solution_abbrev:choice_in_solution",
         ),
     }
 

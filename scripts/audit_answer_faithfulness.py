@@ -33,12 +33,15 @@ TRIVIALIZATION_PATTERNS = [
 def extract_upstream_reference_answer(src_text: str) -> tuple[str | None, str | None]:
     lines = src_text.splitlines()
     for i, ln in enumerate(lines):
-        m = re.match(r"^\s*abbrev\s+([A-Za-z0-9_]+_solution)\s*:(.*?):=\s*sorry\s*$", ln)
+        m = re.match(r"^\s*(?:(?:noncomputable|private|protected|local)\s+)*abbrev\s+([A-Za-z0-9_]+_solution)\s*:(.*?):=\s*sorry\s*$", ln)
         if m:
             name = m.group(1)
-            ref = None
-            if i + 1 < len(lines) and lines[i + 1].lstrip().startswith("--"):
-                ref = lines[i + 1].split("--", 1)[1].strip()
+            ref_parts = []
+            j = i + 1
+            while j < len(lines) and lines[j].lstrip().startswith("--"):
+                ref_parts.append(lines[j].split("--", 1)[1].strip())
+                j += 1
+            ref = " ".join(ref_parts).strip() if ref_parts else None
             return name, ref
     return None, None
 

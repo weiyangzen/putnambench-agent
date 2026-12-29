@@ -192,15 +192,38 @@ def harness_loc() -> int:
 # Benchmark Adapters (putnam | lean_eval | generic)
 # ---------------------------------------------------------------------------
 
+SOLUTION_ABBREV_LINE_RE = re.compile(
+    r"^\s*(?:(?:noncomputable|private|protected|local)\s+)*abbrev\s+\S+_solution\s*:",
+    flags=re.M,
+)
+SOLUTION_ABBREV_SORRY_RE = re.compile(
+    r"^\s*(?:(?:noncomputable|private|protected|local)\s+)*abbrev\s+\S+_solution\s*:.*:=\s*sorry\b",
+    flags=re.M,
+)
+
+
 def strip_no_answer_clues(code: str) -> str:
-    """Remove PutnamBench's `-- <answer>` clue comment lines immediately after `abbrev ..._solution := sorry`."""
+    """Remove PutnamBench's `-- <answer>` clue comment lines immediately after `(noncomputable) abbrev ..._solution := sorry`."""
     lines = code.splitlines()
     out: list[str] = []
+    in_solution_decl = False
     skip_clue = False
     for line in lines:
-        if re.match(r"^\s*abbrev\s+\S+_solution\s*:.*:=\s*sorry\b", line):
+        if SOLUTION_ABBREV_SORRY_RE.match(line):
             out.append(line)
+            in_solution_decl = False
             skip_clue = True
+            continue
+        if SOLUTION_ABBREV_LINE_RE.match(line):
+            out.append(line)
+            in_solution_decl = True
+            skip_clue = False
+            continue
+        if in_solution_decl:
+            out.append(line)
+            if re.search(r":=\s*sorry\b", line):
+                in_solution_decl = False
+                skip_clue = True
             continue
         if skip_clue and re.match(r"^\s*--", line):
             continue
@@ -222,7 +245,7 @@ def parse_lean_task(path: Path, benchmark: str, bench_lean_root: Path, answer_tr
     if not docs:
         docs = list(re.finditer(r"/\*(?!\*)(.*?)\*/", prefix, flags=re.S))
     problem_text = docs[-1].group(1).strip() if docs else ""
-    has_placeholder = bool(re.search(r"^\s*abbrev\s+\S+_solution\s*:", prefix, flags=re.M))
+    has_placeholder = bool(SOLUTION_ABBREV_LINE_RE.search(prefix))
     track_label = answer_track if has_placeholder else "proof_only"
     prompt_source = strip_no_answer_clues(text) if (has_placeholder and answer_track == "no_answer") else text
     return MathTask(

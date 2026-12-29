@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import re
 import subprocess
 import sys
@@ -41,7 +42,7 @@ import b3e_prove as bp  # noqa: E402
 ROOT = bp.ROOT
 MATHLIB_INDEX_PATH = ROOT / "priors" / "mathlib_v433_index.txt"
 _MATHLIB_LINES: list[tuple[str, str]] | None = None
-_LEAN_SEM = threading.Semaphore(28)  # 28 concurrent Lean compiles on sansha-56 (32C / 90GiB) backing 50 API workers
+_LEAN_SEM = threading.Semaphore(int(os.getenv("B3_LEAN_CONCURRENCY", "28")))  # Concurrent Lean compiles backing API workers
 
 
 DOMAIN_MATHLIB_HINTS = {
@@ -536,6 +537,8 @@ def run_ngp_311_skeleton_fork(
         f"## Source File (READ-ONLY STATEMENT)\n```lean\n{task.full_source}\n```\n\n"
         f"## Prior Failed Attempt (`1 Bad` Dead-End Context)\n```\n{prior_failure[:1500]}\n```{extra_ctx}"
     )
+    (ndir / "prompt_user.md").write_text(shared_user, encoding="utf-8")
+    (ndir / "prompt_source.lean").write_text(task.full_source, encoding="utf-8")
 
     def run_one_branch(idx_item: tuple[int, tuple[str, str]]) -> dict:
         idx, (lbl, mandate) = idx_item
@@ -714,9 +717,12 @@ def run_repl_session(
     else:
         user_parts.append("Start NOW by calling `write_and_check` (or `patch_and_check` if fixing the existing draft) after brief planning.")
 
+    user_content = "\n\n".join(user_parts)
+    (sdir / "prompt_user.md").write_text(user_content, encoding="utf-8")
+    (sdir / "prompt_source.lean").write_text(task.full_source, encoding="utf-8")
     messages: list[dict] = [
         {"role": "system", "content": sys_prompt},
-        {"role": "user", "content": "\n\n".join(user_parts)},
+        {"role": "user", "content": user_content},
     ]
 
     cur_code = seed_code
@@ -732,6 +738,9 @@ def run_repl_session(
     max_searches = 6
     acc = {
         "task_id": task.task_id, "stage": stage_name, "model": model, "passed": False,
+        "answer_track": task.answer_track, "has_answer_placeholder": task.has_answer_placeholder,
+        "prompt_source_sha256": bp.sha256_text(task.full_source),
+        "prompt_user_sha256": bp.sha256_text(user_content),
         "turns_used": 0, "cost_usd": 0.0, "peak_usd": 0.0, "offpeak_usd": 0.0,
         "tokens": 0, "cache_hit_tokens": 0, "cache_miss_tokens": 0,
         "completion_tokens": 0, "reasoning_tokens": 0, "turn_log": [],
